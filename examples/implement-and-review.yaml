@@ -1,0 +1,24 @@
+name: implement-and-review
+start: prepare
+
+steps:
+  prepare:
+    action: git.create_worktree
+    routes:
+      created: work
+
+  work:
+    harness: opencode
+    instructions: prompts/worker.md
+    workspace: prepare.workspace
+    max_visits: 3
+    routes:
+      delivered: review
+
+  review:
+    harness: claude-code
+    instructions: prompts/reviewer.md
+    workspace: prepare.workspace
+    routes:
+      changes_requested: work
+      approved: finish

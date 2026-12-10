@@ -1,6 +1,6 @@
 # AgentPipe design
 
-AgentPipe runs a task through a user-defined workflow on one computer. A step does work and delivers a result; the runner validates that result and starts the next step. Agents do not launch each other. This document describes the proposed design, not an implemented interface.
+AgentPipe runs a task through a user-defined workflow on one computer. A step does work and delivers a result; the runner validates that result and starts the next step. Agents do not launch each other. See [the usage guide](README.md) for the local CLI and example pipeline.
 
 ## Authoring a pipeline
 
@@ -56,6 +56,8 @@ A reviewer inspects the delivery without modifying it. Handoffs use artifacts su
 
 Start with a registry of named Python functions. `git.create_worktree` creates a worktree from the run’s starting revision. It is an explicit step because its position matters: rework returns to `work`, not `prepare`. Another useful action would be a test runner: a completed test run can return `passed` or `failed` with a report; failure to *launch* the test command is an execution error, not a test verdict.
 
+`git.verify_delivery` is an optional post-approval action. It checks that the worktree is still clean and at the delivered commit, then returns `verified`. Finishing a run requires an accepted approval, whether it routes directly to `finish` or to a later step.
+
 Use a step when moving, skipping, or repeating an operation changes the workflow. Capturing logs and recording completion are always the runner’s job. There is no need for a plugin framework or inline shell language to add the first actions.
 
 ## Local runner and recovery
@@ -64,8 +66,10 @@ Use a Python CLI with `asyncio` to supervise subprocesses, Pydantic to validate 
 
 Record the accepted outcome, its artifact references, and the next ready visit (or terminal state) **in one SQLite transaction**. After restart, launch pending work without repeating an accepted delivery. That transaction cannot roll back an external command: Git may have created the worktree just before the runner stopped. Derive its path and branch from the run ID and verify ownership before reuse. If an interrupted attempt’s effects cannot be established, pause for inspection rather than rerunning it blindly.
 
+A paused run remains inspectable; `resume` does not bypass a visit limit, retry an execution error, or relaunch an agent whose prior effects are uncertain. A run's definition and prompts come from its stored snapshot, not from disk on resume.
+
 ## Parallel branches: intended behavior
 
 A fork starts independent branches; each may contain its own work–review loop and visit counts. An approved branch stays finished while another revises. Give parallel writers separate worktrees. A join waits for every required branch from that fork and passes their approved artifact references onward; the join itself does not merge code or resolve conflicts. Make integration and combined tests explicit subsequent steps.
 
-Fork/join YAML syntax is deliberately undecided. The first milestone is the two-harness loop above: demonstrate rejection followed by revision and approval, enforce the visit limit, and resume after approval is recorded but before a downstream step starts (using a pipeline with a post-approval step). Then exercise two independent loops feeding a join.
+Fork/join syntax and execution are outside the first milestone.
